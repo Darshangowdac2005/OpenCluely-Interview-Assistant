@@ -1393,6 +1393,13 @@ class ApplicationController {
         skill: this.activeSkill
       });
 
+      // Record the screenshot capture as a user event in session history
+      // so that subsequent captures have context of what was asked before
+      sessionManager.addOCREvent(
+        `[Screenshot captured for ${this.activeSkill.toUpperCase()} analysis]`,
+        { skill: this.activeSkill, source: 'screenshot' }
+      );
+
       const llmResult = await llmService.processImageWithSkillStream(
         capture.imageBuffer,
         capture.mimeType || 'image/png',

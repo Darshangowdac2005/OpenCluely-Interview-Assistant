@@ -155,8 +155,13 @@ class LLMService {
       // Build request with text + image parts
       const base64 = imageBuffer.toString('base64');
 
+      // Include conversation history so the model remembers previous turns
+      const sessionManager = require('../managers/session.manager');
+      const historyContents = this.buildHistoryContents(sessionManager);
+
       const request = {
         contents: [
+          ...historyContents,
           {
             role: 'user',
             parts: [
@@ -166,6 +171,9 @@ class LLMService {
           }
         ]
       };
+
+      // Normalize to ensure strict alternating user/model roles for Gemini
+      request.contents = this.normalizeContentsForGemini(request.contents);
 
       this.applyGenerationDefaults(request);
 
@@ -256,8 +264,13 @@ class LLMService {
       const skillPrompt = promptLoader.getSkillPrompt(activeSkill, programmingLanguage) || '';
       const base64 = imageBuffer.toString('base64');
 
+      // Include conversation history so the model remembers previous turns
+      const sessionManager = require('../managers/session.manager');
+      const historyContents = this.buildHistoryContents(sessionManager);
+
       const geminiRequest = {
         contents: [
+          ...historyContents,
           {
             role: 'user',
             parts: [
@@ -267,6 +280,10 @@ class LLMService {
           }
         ]
       };
+
+      // Normalize to ensure strict alternating user/model roles for Gemini
+      geminiRequest.contents = this.normalizeContentsForGemini(geminiRequest.contents);
+
       this.applyGenerationDefaults(geminiRequest);
       if (skillPrompt && skillPrompt.trim().length > 0) {
         geminiRequest.systemInstruction = { parts: [{ text: skillPrompt }] };
@@ -315,6 +332,61 @@ class LLMService {
     const langNote = programmingLanguage ? ` Use only ${programmingLanguage.toUpperCase()} for any code.` : '';
     return `Analyze this image for a ${activeSkill.toUpperCase()} question. Extract the problem concisely and provide the best possible solution with explanation and final code.${langNote}`;
   }
+
+  /**
+   * Build conversation-history contents array from SessionManager for
+   * inclusion before the current user turn.  Used by image-processing
+   * methods that previously shipped zero history to Gemini.
+   */
+  buildHistoryContents(sessionManager) {
+    if (!sessionManager || typeof sessionManager.getConversationHistory !== 'function') {
+      return [];
+    }
+
+    const history = sessionManager.getConversationHistory(15);
+    return history
+      .filter(event => {
+        return event.role !== 'system' &&
+          event.content &&
+          typeof event.content === 'string' &&
+          event.content.trim().length > 0;
+      })
+      .map(event => ({
+        role: event.role === 'model' ? 'model' : 'user',
+        parts: [{ text: event.content.trim() }]
+      }));
+  }
+
+  /**
+   * Gemini API requires strictly alternating user / model roles.
+   * If two consecutive entries share the same role (e.g. two user captures
+   * in a row because a model response was missing), merge their text parts
+   * into a single content entry so the API doesn't reject the request.
+   */
+  normalizeContentsForGemini(contents) {
+    if (!contents || contents.length <= 1) return contents;
+
+    const normalized = [];
+    for (const entry of contents) {
+      const prev = normalized[normalized.length - 1];
+      if (prev && prev.role === entry.role) {
+        // Merge parts into the previous same-role entry
+        prev.parts = prev.parts.concat(entry.parts);
+      } else {
+        // Deep-clone so we don't mutate the original arrays
+        normalized.push({ role: entry.role, parts: [...entry.parts] });
+      }
+    }
+
+    // Gemini requires contents to start with a 'user' turn.
+    // If history begins with a 'model' turn (edge case), prepend a tiny user placeholder.
+    if (normalized.length > 0 && normalized[0].role === 'model') {
+      normalized.unshift({ role: 'user', parts: [{ text: '(continued conversation)' }] });
+    }
+
+    return normalized;
+  }
+
 
   async processTextWithSkill(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
     if (!this.isInitialized) {
@@ -654,6 +726,9 @@ class LLMService {
     // Add the conversation history
     request.contents.push(...conversationContents);
 
+    // Normalize to ensure strict alternating user/model roles for Gemini
+    // (will be applied after the current user message is added below)
+
     // Format and validate the current user input
     const formattedMessage = this.formatUserMessage(text, activeSkill);
     if (!formattedMessage || formattedMessage.trim().length === 0) {
@@ -665,6 +740,9 @@ class LLMService {
       role: 'user',
       parts: [{ text: formattedMessage }]
     });
+
+    // Normalize to ensure strict alternating user/model roles for Gemini
+    request.contents = this.normalizeContentsForGemini(request.contents);
 
     logger.debug('Built Gemini request with conversation history', {
       skill: activeSkill,
@@ -773,6 +851,9 @@ class LLMService {
       role: 'user',
       parts: [{ text: cleanText }]
     });
+
+    // Normalize to ensure strict alternating user/model roles for Gemini
+    request.contents = this.normalizeContentsForGemini(request.contents);
 
     // Ensure we have at least one content item
     if (request.contents.length === 0) {
