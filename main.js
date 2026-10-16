@@ -535,6 +535,13 @@ class ApplicationController {
 
     speechService.on("recording-stopped", () => {
       windowManager.handleRecordingStopped();
+      if (this._utteranceBuffer && this._utteranceBuffer.trim()) {
+        if (this._utteranceTimer) {
+          clearTimeout(this._utteranceTimer);
+          this._utteranceTimer = null;
+        }
+        this.dispatchCoalescedUtterance();
+      }
     });
 
     speechService.on("transcription", (text) => {

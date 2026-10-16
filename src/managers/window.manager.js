@@ -1424,11 +1424,13 @@ class WindowManager {
       timestamp: new Date().toISOString()
     });
 
-    // If user explicitly closed the window during analysis, silently ignore the response visual update
-    if (this.llmUserHidden) {
+    // If user explicitly closed the window during analysis, silently ignore the response visual update,
+    // unless this is a new voice transcription query where the user just spoke and expects the answer.
+    if (this.llmUserHidden && !(metadata && metadata.isTranscriptionResponse)) {
       logger.info('LLM response received but window was hidden by user. Skipping visual pop-up.');
       return;
     }
+    this.llmUserHidden = false;
 
     logger.debug('Showing LLM window without stealing focus');
     // On Windows, the LLM window was pre-shown at startup (offscreen) to
