@@ -21,6 +21,7 @@ class MainWindowUI {
         this._audioContext = null;
         this._mediaStream = null;
         this._scriptNode = null;
+        this._silenceNode = null;
         this._captureInterval = null;
         // Guards to prevent double-fire / stuck state on rapid clicks.
         // These must be reset on pointer interruption as well; otherwise a blocked or
@@ -985,29 +986,93 @@ class MainWindowUI {
     }
 
     /**
+     * Resample a Float32Array from inputSampleRate down/up to 16000Hz
+     * and convert directly to a 16-bit signed PCM ArrayBuffer.
+     * Compatible with Whisper and Azure Speech expectations.
+     */
+    _resampleTo16kPcm(inputData, inputSampleRate) {
+        const targetSampleRate = 16000;
+        let samples;
+        if (!inputSampleRate || inputSampleRate === targetSampleRate) {
+            samples = inputData;
+        } else {
+            const ratio = inputSampleRate / targetSampleRate;
+            const newLength = Math.round(inputData.length / ratio);
+            samples = new Float32Array(newLength);
+            let offsetResult = 0;
+            let offsetBuffer = 0;
+            while (offsetResult < samples.length) {
+                const nextOffsetBuffer = Math.round((offsetResult + 1) * ratio);
+                let accum = 0;
+                let count = 0;
+                for (let i = offsetBuffer; i < nextOffsetBuffer && i < inputData.length; i++) {
+                    accum += inputData[i];
+                    count++;
+                }
+                samples[offsetResult] = count > 0 ? (accum / count) : inputData[offsetBuffer];
+                offsetResult++;
+                offsetBuffer = nextOffsetBuffer;
+            }
+        }
+
+        const pcm16 = new Int16Array(samples.length);
+        for (let i = 0; i < samples.length; i++) {
+            // Apply a slight gain boost (1.3x) for headset/earphone mics which often have low analog levels
+            const boosted = samples[i] * 1.3;
+            const s = Math.max(-1, Math.min(1, boosted));
+            pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+        }
+        return pcm16.buffer;
+    }
+
+    /**
      * Capture microphone audio in the renderer using the Web Audio API.
-     * This is used for Whisper on Windows where node-record-lpcm16's sox/rec
-     * dependencies are unavailable.
+     * Built to support external headphones, earphones, Bluetooth headsets,
+     * and USB devices with varying hardware sample rates (44.1kHz, 48kHz, etc.).
      */
     async _startRendererAudioCapture() {
         try {
             this._stopRendererAudioCapture();
 
-            const stream = await navigator.mediaDevices.getUserMedia({
-                audio: {
-                    echoCancellation: true,
-                    noiseSuppression: true,
-                    autoGainControl: true,
-                    sampleRate: { ideal: 16000 }
-                }
-            });
+            // Resilient getUserMedia with fallback constraints
+            let stream;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        echoCancellation: false, // Prevent aggressive AEC muting on headsets
+                        noiseSuppression: true,
+                        autoGainControl: true
+                    }
+                });
+            } catch (err) {
+                logger.warn('getUserMedia with enhanced constraints failed, falling back to basic audio', {
+                    component: 'MainWindowUI',
+                    error: err.message
+                });
+                stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            }
             this._mediaStream = stream;
 
-            const audioContext = new (window.AudioContext || window.webkitAudioContext)({
-                sampleRate: 16000
-            });
+            // Resilient AudioContext creation: try 16kHz first; if hardware rejects, use native hardware sample rate
+            let audioContext;
+            try {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)({
+                    sampleRate: 16000
+                });
+            } catch (_) {
+                logger.info('AudioContext 16kHz rejected by hardware, falling back to native hardware sample rate', {
+                    component: 'MainWindowUI'
+                });
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
             this._audioContext = audioContext;
 
+            // Ensure AudioContext is running if browser suspended it
+            if (audioContext.state === 'suspended') {
+                await audioContext.resume();
+            }
+
+            const inputSampleRate = audioContext.sampleRate;
             const source = audioContext.createMediaStreamSource(stream);
             const bufferSize = 4096;
             const scriptNode = audioContext.createScriptProcessor(bufferSize, 1, 1);
@@ -1018,18 +1083,26 @@ class MainWindowUI {
                     return;
                 }
                 const inputData = event.inputBuffer.getChannelData(0);
-                const pcm16 = new Int16Array(inputData.length);
-                for (let i = 0; i < inputData.length; i++) {
-                    const s = Math.max(-1, Math.min(1, inputData[i]));
-                    pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-                }
-                window.electronAPI.sendAudioChunk(pcm16.buffer);
+                const pcmBuffer = this._resampleTo16kPcm(inputData, inputSampleRate);
+                window.electronAPI.sendAudioChunk(pcmBuffer);
             };
 
-            source.connect(scriptNode);
-            scriptNode.connect(audioContext.destination);
+            // Terminate through a zero-gain node instead of directly to destination.
+            // This keeps the Web Audio processor active without echoing mic sound
+            // into headphones or triggering acoustic echo cancellation suppression.
+            const silenceNode = audioContext.createGain();
+            silenceNode.gain.value = 0;
+            this._silenceNode = silenceNode;
 
-            logger.info('Renderer audio capture started', { component: 'MainWindowUI' });
+            source.connect(scriptNode);
+            scriptNode.connect(silenceNode);
+            silenceNode.connect(audioContext.destination);
+
+            logger.info('Renderer audio capture started successfully', {
+                component: 'MainWindowUI',
+                hardwareSampleRate: inputSampleRate,
+                targetSampleRate: 16000
+            });
         } catch (error) {
             logger.error('Failed to start renderer audio capture', {
                 component: 'MainWindowUI',
@@ -1048,6 +1121,10 @@ class MainWindowUI {
                 this._scriptNode.disconnect();
                 this._scriptNode.onaudioprocess = null;
                 this._scriptNode = null;
+            }
+            if (this._silenceNode) {
+                this._silenceNode.disconnect();
+                this._silenceNode = null;
             }
             if (this._mediaStream) {
                 this._mediaStream.getTracks().forEach((track) => track.stop());
