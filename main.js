@@ -413,6 +413,25 @@ class ApplicationController {
         callback(granted);
       }
     );
+
+    // Setup automated handler for system audio loopback capture (captures laptop sound playing into earphones)
+    if (typeof appSession.setDisplayMediaRequestHandler === 'function') {
+      const { desktopCapturer } = require('electron');
+      appSession.setDisplayMediaRequestHandler((_request, callback) => {
+        desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } })
+          .then((sources) => {
+            if (sources && sources.length > 0) {
+              callback({ video: sources[0], audio: 'loopback' });
+            } else {
+              callback({ audio: 'loopback' });
+            }
+          })
+          .catch((err) => {
+            logger.warn('setDisplayMediaRequestHandler error', { error: err.message });
+            callback({});
+          });
+      });
+    }
   }
 
   setupGlobalShortcuts() {
@@ -1458,7 +1477,7 @@ class ApplicationController {
     try {
       captureService.isProcessing = false;
       captureService._processingStartTime = 0;
-    } catch (_) {}
+    } catch (_) { }
     this._isOcrProcessing = false;
     this._ocrStartTime = 0;
     // Reset the user-hidden flag so the next capture/response shows the overlay

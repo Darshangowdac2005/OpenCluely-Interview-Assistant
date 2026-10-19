@@ -20,6 +20,8 @@ class MainWindowUI {
         // Renderer-side audio capture state (used for Whisper on Windows)
         this._audioContext = null;
         this._mediaStream = null;
+        this._loopbackStream = null;
+        this._sysSource = null;
         this._scriptNode = null;
         this._silenceNode = null;
         this._captureInterval = null;
@@ -1029,12 +1031,14 @@ class MainWindowUI {
      * Capture microphone audio in the renderer using the Web Audio API.
      * Built to support external headphones, earphones, Bluetooth headsets,
      * and USB devices with varying hardware sample rates (44.1kHz, 48kHz, etc.).
+     * Also captures system loopback audio so interviewer questions playing
+     * into earphones/headphones are captured directly.
      */
     async _startRendererAudioCapture() {
         try {
             this._stopRendererAudioCapture();
 
-            // Resilient getUserMedia with fallback constraints
+            // 1. Capture Microphone Audio (with resilient fallback)
             let stream;
             try {
                 stream = await navigator.mediaDevices.getUserMedia({
@@ -1053,7 +1057,31 @@ class MainWindowUI {
             }
             this._mediaStream = stream;
 
-            // Resilient AudioContext creation: try 16kHz first; if hardware rejects, use native hardware sample rate
+            // 2. Capture System Audio Loopback (interviewer voice / laptop sound playing in earphones)
+            let loopbackStream = null;
+            try {
+                if (navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function') {
+                    loopbackStream = await navigator.mediaDevices.getDisplayMedia({
+                        audio: true,
+                        video: {
+                            width: { max: 1 },
+                            height: { max: 1 },
+                            frameRate: { max: 1 }
+                        }
+                    });
+                    // Video track is kept alive during the recording session without rendering (0 CPU)
+                    // so Chromium doesn't kill the loopback audio session. It is stopped in _stopRendererAudioCapture.
+                }
+            } catch (loopbackErr) {
+                logger.debug('System audio loopback capture not active or unsupported', {
+                    component: 'MainWindowUI',
+                    error: loopbackErr.message
+                });
+                loopbackStream = null;
+            }
+            this._loopbackStream = loopbackStream;
+
+            // 3. Resilient AudioContext creation
             let audioContext;
             try {
                 audioContext = new (window.AudioContext || window.webkitAudioContext)({
@@ -1073,10 +1101,31 @@ class MainWindowUI {
             }
 
             const inputSampleRate = audioContext.sampleRate;
-            const source = audioContext.createMediaStreamSource(stream);
             const bufferSize = 4096;
             const scriptNode = audioContext.createScriptProcessor(bufferSize, 1, 1);
             this._scriptNode = scriptNode;
+
+            // Connect Microphone source to processor
+            const micSource = audioContext.createMediaStreamSource(stream);
+            micSource.connect(scriptNode);
+
+            // Connect System Audio loopback source to processor if available
+            if (loopbackStream && loopbackStream.getAudioTracks().length > 0) {
+                try {
+                    const loopbackTrack = loopbackStream.getAudioTracks()[0];
+                    const sysSource = audioContext.createMediaStreamSource(new MediaStream([loopbackTrack]));
+                    this._sysSource = sysSource;
+                    sysSource.connect(scriptNode);
+                    logger.info('System audio loopback connected to audio pipeline', {
+                        component: 'MainWindowUI'
+                    });
+                } catch (sysErr) {
+                    logger.warn('Failed to connect loopback source', {
+                        component: 'MainWindowUI',
+                        error: sysErr.message
+                    });
+                }
+            }
 
             scriptNode.onaudioprocess = (event) => {
                 if (!this.isRecording || !window.electronAPI || !window.electronAPI.sendAudioChunk) {
@@ -1094,14 +1143,14 @@ class MainWindowUI {
             silenceNode.gain.value = 0;
             this._silenceNode = silenceNode;
 
-            source.connect(scriptNode);
             scriptNode.connect(silenceNode);
             silenceNode.connect(audioContext.destination);
 
             logger.info('Renderer audio capture started successfully', {
                 component: 'MainWindowUI',
                 hardwareSampleRate: inputSampleRate,
-                targetSampleRate: 16000
+                targetSampleRate: 16000,
+                hasLoopback: !!(loopbackStream && loopbackStream.getAudioTracks().length > 0)
             });
         } catch (error) {
             logger.error('Failed to start renderer audio capture', {
@@ -1122,6 +1171,10 @@ class MainWindowUI {
                 this._scriptNode.onaudioprocess = null;
                 this._scriptNode = null;
             }
+            if (this._sysSource) {
+                this._sysSource.disconnect();
+                this._sysSource = null;
+            }
             if (this._silenceNode) {
                 this._silenceNode.disconnect();
                 this._silenceNode = null;
@@ -1129,6 +1182,10 @@ class MainWindowUI {
             if (this._mediaStream) {
                 this._mediaStream.getTracks().forEach((track) => track.stop());
                 this._mediaStream = null;
+            }
+            if (this._loopbackStream) {
+                this._loopbackStream.getTracks().forEach((track) => track.stop());
+                this._loopbackStream = null;
             }
             if (this._audioContext) {
                 this._audioContext.close().catch(() => { });
