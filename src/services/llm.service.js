@@ -35,8 +35,8 @@ class LLMService {
     try {
       this.client = new GoogleGenAI({ apiKey });
 
-      // Use the configured model name (default: gemini-3.5-flash-lite)
-      this.model = config.get('llm.gemini.model') || 'gemini-3.5-flash-lite';
+      // Use the configured model name (default: gemini-3.5-flash)
+      this.model = config.get('llm.gemini.model') || 'gemini-3.5-flash';
       this.isInitialized = true;
 
       logger.info('Gemini AI client initialized successfully', {
@@ -1689,7 +1689,7 @@ Remember: Be intelligent about filtering - provide thorough, resume-aligned answ
       hasApiKey: hasKey,
       isConfigured: hasKey,
       isInitialized: this.isInitialized,
-      model: this.model || config.get('llm.gemini.model') || 'gemini-3.5-flash-lite',
+      model: this.model || config.get('llm.gemini.model') || 'gemini-3.5-flash',
       requestCount: this.requestCount,
       errorCount: this.errorCount,
       successRate: this.requestCount > 0 ? ((this.requestCount - this.errorCount) / this.requestCount) * 100 : 0,
