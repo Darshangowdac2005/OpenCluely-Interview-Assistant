@@ -78,7 +78,17 @@ class CaptureService {
 
   async captureScreenshot(options = {}) {
     const targetDisplay = this._getTargetDisplay(options.displayId);
-    const { width, height } = targetDisplay.size || { width: 1920, height: 1080 };
+    let { width, height } = targetDisplay.size || { width: 1920, height: 1080 };
+
+    // Cap capture dimension to max 1600px width for full-screen captures.
+    // 1600px keeps code and text perfectly crisp for Gemini while cutting
+    // raw pixel processing and upload payload sizes by >50%.
+    const MAX_CAPTURE_WIDTH = 1600;
+    if (!options.area && width > MAX_CAPTURE_WIDTH) {
+      const scale = MAX_CAPTURE_WIDTH / width;
+      width = MAX_CAPTURE_WIDTH;
+      height = Math.round(height * scale);
+    }
 
     // Timeout guard: desktopCapturer.getSources can hang in Chromium on Windows
     let timeoutId;

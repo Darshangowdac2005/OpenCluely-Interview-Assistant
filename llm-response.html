@@ -575,6 +575,10 @@
         let isInteractive = false;
         let scrollableElements = [];
         let initialized = false;
+        let streamingActive = false;
+        let streamingBuffer = '';
+        let currentStreamId = null;
+        let renderRafId = null;
 
         // Immediate logging to verify script execution
         console.log('[LLM-RESPONSE] Script tag executed');
@@ -630,8 +634,62 @@
                 // Set up show-loading event listener
                 window.electronAPI.onShowLoading(() => {
                     console.log('[LLM-RESPONSE] show-loading received');
+                    if (renderRafId) {
+                        cancelAnimationFrame(renderRafId);
+                        renderRafId = null;
+                    }
+                    streamingActive = false;
+                    streamingBuffer = '';
                     showLoadingState();
                 });
+
+                // Stream response in real-time for instant (<1s) perceived latency
+                if (window.electronAPI.onTranscriptionLlmResponseStart) {
+                    window.electronAPI.onTranscriptionLlmResponseStart((event, data) => {
+                        console.log('[LLM-RESPONSE] stream start received:', data?.messageId);
+                        if (renderRafId) {
+                            cancelAnimationFrame(renderRafId);
+                            renderRafId = null;
+                        }
+                        currentStreamId = data?.messageId || null;
+                        streamingBuffer = '';
+                        streamingActive = true;
+                    });
+                }
+
+                if (window.electronAPI.onTranscriptionLlmResponseChunk) {
+                    window.electronAPI.onTranscriptionLlmResponseChunk((event, data) => {
+                        if (!data || !data.delta) return;
+                        if (currentStreamId && data.messageId && data.messageId !== currentStreamId) return;
+
+                        streamingBuffer += data.delta;
+                        streamingActive = true;
+
+                        // Dismiss loading spinner immediately on first token
+                        hideLoadingState();
+                        const responseElement = document.getElementById('response-content');
+                        if (responseElement) responseElement.classList.remove('hidden');
+
+                        const splitLayout = document.getElementById('split-layout');
+                        const fullContent = document.getElementById('full-content');
+                        if (splitLayout) splitLayout.classList.add('hidden');
+                        if (fullContent) fullContent.classList.remove('hidden');
+
+                        const full = document.getElementById('full-markdown');
+                        if (!full) return;
+
+                        if (!renderRafId) {
+                            renderRafId = requestAnimationFrame(() => {
+                                renderRafId = null;
+                                full.innerHTML = renderMarkdown(streamingBuffer);
+                                const inner = document.querySelector('.full-content-inner');
+                                if (inner) {
+                                    inner.scrollTop = inner.scrollHeight;
+                                }
+                            });
+                        }
+                    });
+                }
 
                 // Clear content when window is parked offscreen (Windows pre-shown mode)
                 if (window.electronAPI.onClearContent) {
@@ -646,6 +704,13 @@
                 // Listen for LLM response
                 window.electronAPI.onDisplayLlmResponse(function () {
                     console.log('[LLM-RESPONSE] ===== display-llm-response received! =====');
+                    if (renderRafId) {
+                        cancelAnimationFrame(renderRafId);
+                        renderRafId = null;
+                    }
+                    streamingActive = false;
+                    streamingBuffer = '';
+                    currentStreamId = null;
                     console.log('[LLM-RESPONSE] arguments count:', arguments.length);
 
                     try {

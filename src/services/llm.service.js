@@ -924,7 +924,7 @@ Always respond to the point, do not repeat the question or unnecessary informati
 - If the question asks about the candidate's background, projects, work experience, skills, accomplishments, resume details, or target company/role: strictly ground your answer in the Candidate Profile & Target Role Context provided above, speaking confidently in first-person ("In my experience...", "When I built...", "At my previous role...").
 - For technical or ${activeSkill} questions: focus on actionable insights, optimal solutions, and complete answers.
 - Use bullet points and clear structured explanations.
-- Do not truncate or shorten your response.
+- Be direct, comprehensive, and focused. Avoid filler words or unnecessary preamble.
 
 ### Examples of casual/irrelevant messages:
 - "Hello", "Hi there", "How are you?"
@@ -1240,15 +1240,24 @@ Remember: Be intelligent about filtering - provide thorough, resume-aligned answ
     throw lastError || new Error('Gemini streaming request failed');
   }
 
+  _getSharedHttpsAgent() {
+    if (!this._sharedHttpsAgent) {
+      const https = require('https');
+      this._sharedHttpsAgent = new https.Agent({
+        keepAlive: true,
+        keepAliveMsecs: 15000,
+        maxSockets: 6,
+        timeout: 30000
+      });
+    }
+    return this._sharedHttpsAgent;
+  }
+
   _streamRequestForModel(geminiRequest, modelName, apiKey, onDelta) {
     const https = require('https');
     const timeout = config.get('llm.gemini.timeout') || 25000;
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse`;
     const postData = JSON.stringify(geminiRequest);
-    if (!this._sharedHttpsAgent) {
-      this._sharedHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 4, timeout: 30000 });
-    }
-
     const options = {
       method: 'POST',
       headers: {
@@ -1258,7 +1267,7 @@ Remember: Be intelligent about filtering - provide thorough, resume-aligned answ
         'User-Agent': this.getUserAgent()
       },
       timeout,
-      agent: this._sharedHttpsAgent
+      agent: this._getSharedHttpsAgent()
     };
 
     return new Promise((resolve, reject) => {
@@ -1747,8 +1756,6 @@ Remember: Be intelligent about filtering - provide thorough, resume-aligned answ
 
     const postData = JSON.stringify(geminiRequest);
 
-    const agent = new https.Agent({ keepAlive: true, maxSockets: 1 });
-
     const options = {
       method: 'POST',
       headers: {
@@ -1758,7 +1765,7 @@ Remember: Be intelligent about filtering - provide thorough, resume-aligned answ
         'User-Agent': this.getUserAgent()
       },
       timeout: config.get('llm.gemini.timeout'),
-      agent
+      agent: this._getSharedHttpsAgent()
     };
 
     return new Promise((resolve, reject) => {
