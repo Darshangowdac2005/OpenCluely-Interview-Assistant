@@ -19,9 +19,10 @@
     .command-tab {
       height: 28px;
       background: linear-gradient(135deg,
-          rgba(0, 0, 0, 0.4) 0%,
-          rgba(20, 20, 20, 0.5) 100%);
-      backdrop-filter: blur(20px);
+          rgba(15, 23, 42, 0.65) 0%,
+          rgba(30, 41, 59, 0.70) 100%);
+      backdrop-filter: blur(24px) saturate(180%);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
       border-radius: 8px;
       display: flex;
       align-items: center;
@@ -526,6 +527,14 @@
             + <span class="kbd">L</span>
           </td>
           <td>Cycle coding language</td>
+        </tr>
+        <tr>
+          <td>
+            <span class="kbd">Ctrl/Cmd</span>
+            + <span class="kbd">Shift</span>
+            + <span class="kbd">M</span>
+          </td>
+          <td>Cycle layout view (Split / Code / Text)</td>
         </tr>
         <tr>
           <td>

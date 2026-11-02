@@ -477,6 +477,9 @@ class ApplicationController {
       "Alt+K": () => this.navigateSkill(1),
       "CommandOrControl+Shift+K": () => this.navigateSkill(1),
 
+      // ── Layout mode toggle (Split -> Code -> Text) ──────────────────────────
+      "CommandOrControl+Shift+M": () => this.cycleLayoutMode(),
+
       // Context-sensitive shortcuts based on interaction mode
       "CommandOrControl+Up": () => this.handleUpArrow(),
       "CommandOrControl+Down": () => this.handleDownArrow(),
@@ -1348,6 +1351,10 @@ class ApplicationController {
     const next = Math.max(0.1, Math.min(1.0, Math.round((current + delta) * 10) / 10));
     this.setWindowOpacity(next);
     return next;
+  }
+
+  cycleLayoutMode() {
+    windowManager.broadcastToAllWindows('toggle-layout-mode');
   }
 
   cycleCodingLanguage(direction = 1) {

@@ -138,6 +138,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onOpacityChanged: (callback) => ipcRenderer.on('opacity-changed', callback),
   onMainWindowShown: (callback) => ipcRenderer.on('main-window-shown', callback),
   onCaptureLockReset: (callback) => ipcRenderer.on('capture-lock-reset', callback),
+  onToggleLayoutMode: (callback) => ipcRenderer.on('toggle-layout-mode', callback),
 
   // Generic receive method
   receive: (channel, callback) => ipcRenderer.on(channel, callback),

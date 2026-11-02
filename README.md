@@ -158,6 +158,7 @@ For Azure Speech, create a Speech resource in the [Azure Portal](https://portal.
 | Decrease opacity | `Alt + [` or `Cmd/Ctrl + Shift + [` | Dim toolbar opacity / near-invisibility (-10%) |
 | Cycle coding language | `Alt + L` or `Cmd/Ctrl + Shift + L` | Cycle language (C++, C, Python, Java, JS) |
 | Cycle interview skill | `Alt + K` or `Cmd/Ctrl + Shift + K` | Cycle skill (DSA, Aptitude, General) |
+| Cycle layout view | `Cmd/Ctrl + Shift + M` | Cycle response layout (Split, Code only, Text only) |
 | Open chat | `Cmd/Ctrl + Shift + C` | Open the interactive chat window |
 | Settings | `Cmd/Ctrl + ,` | Open the settings panel |
 

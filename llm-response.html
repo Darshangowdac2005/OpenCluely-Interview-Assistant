@@ -405,6 +405,82 @@
             display: block !important;
         }
 
+        /* Modern Glassmorphic Scrollbars */
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.18);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.35);
+        }
+
+        /* Layout mode modifier classes */
+        .split-layout.view-code-only {
+            grid-template-columns: 1fr !important;
+        }
+        .split-layout.view-code-only .text-panel {
+            display: none !important;
+        }
+        .split-layout.view-code-only .code-panel {
+            display: block !important;
+            width: 100% !important;
+        }
+        .split-layout.view-text-only {
+            grid-template-columns: 1fr !important;
+        }
+        .split-layout.view-text-only .code-panel {
+            display: none !important;
+        }
+        .split-layout.view-text-only .text-panel {
+            display: block !important;
+            width: 100% !important;
+        }
+
+        /* Segmented Layout Toggle Group */
+        .layout-toggle-group {
+            display: inline-flex;
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 6px;
+            padding: 2px;
+            gap: 2px;
+            -webkit-app-region: no-drag;
+            margin-right: 6px;
+        }
+
+        .layout-btn {
+            background: transparent;
+            border: none;
+            color: rgba(255, 255, 255, 0.65);
+            font-size: 10px;
+            font-weight: 600;
+            padding: 2px 7px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            -webkit-app-region: no-drag;
+            line-height: 1.4;
+        }
+
+        .layout-btn:hover {
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        .layout-btn.active {
+            background: rgba(56, 189, 248, 0.25);
+            color: #38bdf8;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(56, 189, 248, 0.4);
+        }
+
         /* Draggable header bar */
         .window-header {
             position: absolute;
@@ -523,6 +599,11 @@
         <div class="window-header">
             <div class="window-title">AI Response</div>
             <div class="window-controls">
+                <div class="layout-toggle-group" id="layoutToggleGroup" style="display: none;">
+                    <button id="btn-layout-split" class="layout-btn active" type="button" title="Split View (Text + Code)">Split</button>
+                    <button id="btn-layout-code" class="layout-btn" type="button" title="Code Only">Code</button>
+                    <button id="btn-layout-text" class="layout-btn" type="button" title="Text Only">Text</button>
+                </div>
                 <button id="close-window-btn" class="window-btn window-btn-close" type="button" aria-label="Close" style="-webkit-app-region: no-drag;">×</button>
             </div>
         </div>
@@ -626,6 +707,59 @@
 
             console.log('[LLM-RESPONSE] electronAPI exists:', !!window.electronAPI);
             console.log('[LLM-RESPONSE] onDisplayLlmResponse method:', typeof window.electronAPI?.onDisplayLlmResponse);
+
+            // Setup layout toggle controls
+            const layoutGroup = document.getElementById('layoutToggleGroup');
+            const splitLayoutEl = document.getElementById('split-layout');
+            const btnSplit = document.getElementById('btn-layout-split');
+            const btnCode = document.getElementById('btn-layout-code');
+            const btnText = document.getElementById('btn-layout-text');
+
+            function setLayoutMode(mode) {
+                if (!splitLayoutEl) return;
+                splitLayoutEl.classList.remove('view-code-only', 'view-text-only');
+                if (btnSplit) btnSplit.classList.remove('active');
+                if (btnCode) btnCode.classList.remove('active');
+                if (btnText) btnText.classList.remove('active');
+
+                if (mode === 'code') {
+                    splitLayoutEl.classList.add('view-code-only');
+                    if (btnCode) btnCode.classList.add('active');
+                } else if (mode === 'text') {
+                    splitLayoutEl.classList.add('view-text-only');
+                    if (btnText) btnText.classList.add('active');
+                } else {
+                    if (btnSplit) btnSplit.classList.add('active');
+                }
+            }
+
+            if (btnSplit) btnSplit.addEventListener('click', () => setLayoutMode('split'));
+            if (btnCode) btnCode.addEventListener('click', () => setLayoutMode('code'));
+            if (btnText) btnText.addEventListener('click', () => setLayoutMode('text'));
+
+            function cycleLayoutMode() {
+                if (splitLayoutEl.classList.contains('view-code-only')) {
+                    setLayoutMode('text');
+                } else if (splitLayoutEl.classList.contains('view-text-only')) {
+                    setLayoutMode('split');
+                } else {
+                    setLayoutMode('code');
+                }
+            }
+
+            if (window.electronAPI && window.electronAPI.onToggleLayoutMode) {
+                window.electronAPI.onToggleLayoutMode(() => {
+                    cycleLayoutMode();
+                });
+            }
+
+            // Keyboard shortcut: Ctrl+Shift+M / Cmd+Shift+M cycles layout modes
+            window.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'M' || e.key === 'm')) {
+                    e.preventDefault();
+                    cycleLayoutMode();
+                }
+            });
 
             // Set up event listeners using electronAPI from preload script
             if (window.electronAPI) {
@@ -841,6 +975,11 @@
             // Calculate content metrics for dynamic sizing
             const contentMetrics = calculateContentMetrics(response, codeBlocks);
 
+            const toggleGroup = document.getElementById('layoutToggleGroup');
+            if (toggleGroup) {
+                toggleGroup.style.display = hasCode ? 'inline-flex' : 'none';
+            }
+
             if (hasCode) {
                 // Split layout: text on left, code on right
                 displaySplitLayout(response, codeBlocks);
@@ -932,12 +1071,16 @@
         function extractCodeBlocks(text) {
             const blocks = [];
             if (!text) return blocks;
-            const regex = /(```|~~~)([^\n]*)\n([\s\S]*?)\1/g; // supports ```lang and ~~~lang
+            const normalized = String(text).replace(/\r\n/g, '\n');
+            const regex = new RegExp('(?:```|~~~)([^\\n]*)\\n([\\s\\S]*?)(?:(?:\\n(?:```|~~~))|$)', 'g');
             let match;
-            while ((match = regex.exec(text)) !== null) {
-                const info = (match[2] || '').trim();
-                const langToken = info.split(/\s+/)[0] || 'text';
-                blocks.push({ language: langToken, code: match[3], fullMatch: match[0] });
+            while ((match = regex.exec(normalized)) !== null) {
+                const info = (match[1] || '').trim();
+                const langToken = info.split(/\s+/)[0] || 'code';
+                const codeBody = (match[2] || '').trim();
+                if (codeBody.length > 0) {
+                    blocks.push({ language: langToken, code: codeBody, fullMatch: match[0] });
+                }
             }
             return blocks;
         }
