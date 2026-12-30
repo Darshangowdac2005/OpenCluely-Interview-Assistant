@@ -2,9 +2,9 @@
 
 # OpenCluely
 
-**The invisible AI interview copilot.**
+**An AI desktop assistant for interview practice and coding workflows.**
 
-Real-time AI help on a stealth overlay that screen sharing cannot see. Ask by voice or screenshot, and get clear answers that stream in as you need them.
+Ask technical questions by voice or screenshot, explore solutions, and review streamed explanations in a floating response window or chat panel.
 
 <p>
   <a href="https://github.com/Darshangowdac2005/OpenCluely-Interview-Assistant/releases/latest"><img src="https://img.shields.io/github/v/release/Darshangowdac2005/OpenCluely-Interview-Assistant?style=for-the-badge&label=Latest&color=111111&labelColor=000000" alt="Latest release" /></a>
@@ -26,22 +26,22 @@ https://github.com/user-attachments/assets/896a7140-1e85-405d-bfbe-e05c9f3a816b
 
 ## What it is
 
-OpenCluely is a desktop app for technical interviews and practice. It places a small overlay on your screen that recording and conferencing tools do not capture. You can speak a question or take a screenshot, and the AI answers in real time. The answer streams into a floating window and an optional chat panel, with clean code blocks and syntax highlighting.
+OpenCluely is an open-source desktop assistant for technical interview practice and software development. You can ask questions by voice or screenshot, then review AI-generated explanations in a configurable floating window or chat panel with code blocks and syntax highlighting. Global shortcuts, window visibility controls, and click-through interaction make it easier to use alongside an editor or practice material.
 
-It is free and open source. Processing stays on your machine, and the only thing that leaves your device is the request you send to the AI provider.
+The application is released under the MIT License. AI responses require a Google Gemini API key; provider usage limits or charges may apply.
 
 ## Highlights
 
-- **Invisible overlay.** Windows stay out of Zoom, Google Meet, Microsoft Teams, Discord, and OBS captures. You see the answer, the call does not.
-- **Survives exclusive fullscreen.** Works seamlessly above fullscreen assessment platforms (HackerEarth, Unstop Smart Hire) without stealing focus.
-- **Hidden during screen share.** When a share starts, the app can hide every window on its own.
+- **Floating response window.** Keep AI explanations and formatted code available alongside your editor or practice material.
+- **Fullscreen-friendly controls.** A global shortcut can bring the response window back above a fullscreen application.
+- **Window visibility controls.** Use global shortcuts or the app controls to show and hide its windows.
 - **Stable toolbar controls.** The command bar no longer shows hover tooltips and now resets stale interaction locks so buttons keep working reliably over time.
 - **Flexible local voice.** Choose manual start/stop capture or automatic voice-activity detection without fixed-timer sentence cuts.
 - **Configurable streamed answers.** Route voice replies to chat, the floating overlay, or both.
 - **Direct image analysis.** Screenshots go straight to Gemini for visual reasoning, with no slow OCR step in between.
 - **Session memory.** The whole conversation is remembered, so follow-ups, edge cases, and optimizations keep their context.
 - **Language aware.** Tailored answers for C++, C, Python, Java, and JavaScript.
-- **Stealthy by design.** Runs under ordinary system names, ships with no telemetry, and keeps your session local.
+- **No telemetry.** The app does not send usage analytics from the desktop client. AI and speech data handling depends on the providers configured below.
 - **Cross platform.** Pre-built installers for Windows and Linux (.deb and AppImage). macOS runs from source in one command.
 
 ## Download
@@ -68,7 +68,7 @@ If you would rather build from source, three steps are all it takes.
 
    ```bash
    git clone https://github.com/Darshangowdac2005/OpenCluely-Interview-Assistant.git
-   cd OpenCluely
+   cd OpenCluely-Interview-Assistant
    ```
 
 2. Run the setup script.
@@ -102,10 +102,10 @@ If you would rather build from source, three steps are all it takes.
 
 ## Configuration
 
-The setup script writes sensible defaults. The only required value is a Gemini API key.
+The setup script writes sensible defaults. A Gemini API key is needed for AI responses, but setup can finish without one; the first-run Settings window can be used to add it. Speech input is optional.
 
 ```bash
-# Required
+# Required for AI responses (not required just to complete setup)
 GEMINI_API_KEY=your_gemini_api_key_here
 
 # Optional speech provider. Pick one.
@@ -168,9 +168,9 @@ OpenCluely is under active development. The core is stable and improvements ship
 
 ### Done
 
-- Stealth overlay with a draggable command bar and a click through toggle
+- Configurable floating overlay with a draggable command bar and click-through interaction
 - Stable toolbar behavior with hover text removed and stale click locks reset automatically
-- Hidden during screen share, with automatic hiding when a share begins
+- Window visibility and capture-protection controls, subject to operating-system support
 - Screenshot capture with direct Gemini analysis, no OCR step
 - Configurable manual or VAD-driven voice capture
 - Persistent local Whisper worker with optional CUDA acceleration and idle GPU release
@@ -183,21 +183,21 @@ OpenCluely is under active development. The core is stable and improvements ship
 - Optional Azure Speech and local Whisper, with an auto hiding mic button
 - Multi-monitor and area capture support
 - Window binding and positioning
-- Settings management with disguise and stealth modes
+- Settings for speech, overlay, visibility, and interaction behavior
 
 ### Planned
 
 - Multiple model backends alongside Gemini (OpenAI, Anthropic, local)
 - Auto typing of code snippets into editors and IDEs
 - Export of conversation history to markdown or PDF
-- Deeper stealth, including process name randomization
+- Additional model backends alongside Gemini (OpenAI, Anthropic, local)
 
 ## Troubleshooting
 
 <details>
 <summary>Setup issues</summary>
 
-- **setup.sh will not run.** Make sure you are in the project folder (`cd OpenCluely`) and that the script is executable (`chmod +x setup.sh`). On Windows, use Git Bash.
+- **setup.sh will not run.** Make sure you are in the project folder (`cd OpenCluely-Interview-Assistant`) and that the script is executable (`chmod +x setup.sh`). On Windows, use Git Bash.
 - **Setup stops with exit code 130.** That means Ctrl+C was pressed. Run `./setup.sh` again.
 - **Node or npm not found.** Install Node.js 18 or newer from [nodejs.org](https://nodejs.org/), restart the terminal, and retry.
 
@@ -218,17 +218,21 @@ OpenCluely is under active development. The core is stable and improvements ship
 
 <summary> Limitations </summary>
 
-- **Screen-capture invisibility does not work on Linux.** The overlay stays hidden from screen shares and recordings only on **macOS** and **Windows**. This relies on Electron's `setContentProtection`, which maps to `NSWindowSharingNone` on macOS and `WDA_EXCLUDEFROMCAPTURE` on Windows. Electron provides **no equivalent on Linux** (neither X11 nor Wayland), so on Linux the call is a silent no-op and the overlay **will be visible** to anyone you screen-share with. This is a platform limitation, not a bug — there is no window flag on Linux that excludes a window from framebuffer capture. If you need capture-invisibility, run OpenCluely on macOS or Windows. As a partial workaround on Linux, share a single application window instead of your entire screen, or place the overlay on a monitor you are not sharing.
+- **Screen-capture invisibility does not work on Linux.** The overlay stays hidden from screen shares and recordings only on **macOS** and **Windows**. This relies on Electron's `setContentProtection`, which maps to `NSWindowSharingNone` on macOS and `WDA_EXCLUDEFROMCAPTURE` on Windows. Electron provides **no equivalent on Linux** (neither X11 nor Wayland), so on Linux the call is a silent no-op and the overlay **will be visible** to anyone you screen-share with. This is a platform limitation, not a bug — there is no window flag on Linux that excludes a window from framebuffer capture. Capture protection is available only on macOS and Windows. On Linux, the overlay can remain visible in screen recordings or shared screens. This is an operating-system limitation.
 
 </details>
 
 
 
-## Privacy and ethics
+## Privacy and responsible use
 
-OpenCluely collects no data and sends no telemetry. Processing happens locally, and your session stays on your device. Requests to the AI provider are encrypted in transit.
+The desktop client does not send usage telemetry. Data processing depends on the providers you select:
 
-The app is built for learning and practice. You are responsible for following the rules of any interview you take and the policies of the companies involved.
+- **AI responses:** Text prompts and screenshots you submit are sent to Google Gemini.
+- **Local speech recognition:** When you use Whisper, transcription runs on your machine after you install the local Whisper dependencies.
+- **Cloud speech recognition:** When you select Azure Speech, microphone audio is sent to Azure for transcription.
+
+Review the relevant provider terms and avoid submitting passwords, API keys, confidential code, or personal information. OpenCluely is intended for learning, interview practice, and authorised development workflows. Always follow the rules of interviews, assessments, workplaces, and platforms where you use it.
 
 ## License
 
