@@ -2,9 +2,9 @@
 
 # OpenCluely
 
-**An AI desktop assistant for interview practice and coding workflows.**
+**An AI desktop assistant with stealth-oriented window controls, screen-capture protection, and voice/screenshot assistance.**
 
-Ask technical questions by voice or screenshot, explore solutions, and review streamed explanations in a floating response window or chat panel.
+OpenCluely provides an always-on-top overlay and AI response panel. It also changes app/process labels, applies screen-capture protection where supported, and includes click-through, opacity, and window-visibility controls. The exact behaviour and limitations are documented below.
 
 <p>
   <a href="https://github.com/Darshangowdac2005/OpenCluely-Interview-Assistant/releases/latest"><img src="https://img.shields.io/github/v/release/Darshangowdac2005/OpenCluely-Interview-Assistant?style=for-the-badge&label=Latest&color=111111&labelColor=000000" alt="Latest release" /></a>
@@ -26,7 +26,9 @@ https://github.com/user-attachments/assets/896a7140-1e85-405d-bfbe-e05c9f3a816b
 
 ## What it is
 
-OpenCluely is an open-source desktop assistant for technical interview practice and software development. You can ask questions by voice or screenshot, then review AI-generated explanations in a configurable floating window or chat panel with code blocks and syntax highlighting. Global shortcuts, window visibility controls, and click-through interaction make it easier to use alongside an editor or practice material.
+OpenCluely is an open-source Electron desktop assistant for technical interview practice and software development. You can ask questions by voice or screenshot, then review AI-generated explanations in a floating response window or chat panel with code blocks and syntax highlighting.
+
+The application also contains deliberate stealth-oriented desktop behaviour: generic app/process/window naming, taskbar-suppression flags, operating-system screen-capture protection, always-on-top windows, click-through interaction, configurable opacity, and an internal screen-sharing hide mode. These features are not the same as being undetectable, and some are platform-limited or not automatically triggered. See [Stealth and desktop-window behaviour](#stealth-and-desktop-window-behaviour) for the exact implementation and caveats.
 
 The application is released under the MIT License. AI responses require a Google Gemini API key; provider usage limits or charges may apply.
 
@@ -34,6 +36,7 @@ The application is released under the MIT License. AI responses require a Google
 
 - **Floating response window.** Keep AI explanations and formatted code available alongside your editor or practice material.
 - **Fullscreen-friendly controls.** A global shortcut can bring the response window back above a fullscreen application.
+- **Screen-capture protection.** The app requests OS-level capture exclusion for its windows on supported platforms; see the limitations below.
 - **Window visibility controls.** Use global shortcuts or the app controls to show and hide its windows.
 - **Stable toolbar controls.** The command bar no longer shows hover tooltips and now resets stale interaction locks so buttons keep working reliably over time.
 - **Flexible local voice.** Choose manual start/stop capture or automatic voice-activity detection without fixed-timer sentence cuts.
@@ -43,6 +46,59 @@ The application is released under the MIT License. AI responses require a Google
 - **Language aware.** Tailored answers for C++, C, Python, Java, and JavaScript.
 - **No telemetry.** The app does not send usage analytics from the desktop client. AI and speech data handling depends on the providers configured below.
 - **Cross platform.** Pre-built installers for Windows and Linux (.deb and AppImage). macOS runs from source in one command.
+
+## Stealth and desktop-window behaviour
+
+OpenCluely intentionally includes stealth-oriented window and application-identity behaviour. This section documents what the current source code does, rather than implying that the app is invisible or undetectable.
+
+### 1. App, process, and window identity
+
+- At startup, the app sets generic, operating-system-style names instead of consistently identifying every window as `OpenCluely`.
+- The startup code uses platform-specific labels such as `Windows System Host` (Windows), `systemd` (Linux), and `System Preferences` (macOS), then applies the default **Terminal** app identity.
+- The app includes identity presets named **Terminal**, **Activity Monitor**, and **System Settings**. Changing the preset updates the app/process label and the window titles; it also changes the icon where the platform supports it.
+- The Windows packaged application uses the product/executable name `SystemHostSvc`. It also sets a Windows AppUserModelID based on the selected identity.
+
+These are naming and presentation changes. They do not remove the running process or make it absent from Task Manager, process inspection, endpoint-security tools, or administrative monitoring.
+
+### 2. Taskbar and Dock presentation
+
+- Electron windows are created with `skipTaskbar` enabled, asking supported desktop environments not to show each overlay window as a normal taskbar entry.
+- On macOS, the app updates its Dock icon and app name when an identity preset is applied. The current code should not be interpreted as guaranteeing that the app is absent from the Dock.
+- On Windows and Linux, the selected icon is applied to supported auxiliary windows; the main frameless overlay and response window do not use the same icon-update path.
+
+The exact appearance depends on the operating system, desktop environment, and Electron version.
+
+### 3. Screen-capture protection
+
+- When a window is created, the app calls Electron's `setContentProtection(true)` for that window.
+- On Windows and macOS, Electron maps this to the platform's window-capture protection mechanisms. The intention is to exclude protected app windows from supported OS-level screen-capture paths.
+- **Linux does not support this protection in the current implementation.** On Linux/X11 and Linux/Wayland, OpenCluely's overlay may appear in screenshots, recordings, or shared screens.
+
+This is not a universal invisibility guarantee. Capture behaviour varies between applications and OS versions, and the feature does not guarantee protection from every recorder, camera, remote-desktop product, monitoring agent, or proctoring system.
+
+### 4. Always-on-top and focus behaviour
+
+- The toolbar and response windows are configured to stay above normal windows, including many fullscreen applications. Windows and macOS use elevated window levels where available.
+- The main toolbar and response window are configured as non-focusable so interacting with them does not normally move keyboard focus away from the underlying application.
+- The app's fullscreen-recovery shortcut can re-show the overlay and reapply always-on-top behaviour.
+
+Always-on-top means the overlay remains visible to the local user; it is separate from screen-capture protection.
+
+### 5. Click-through and opacity controls
+
+- **Click-through (ghost mode):** when interaction is toggled off, the main overlay can ignore mouse events and forward them to the application underneath. The settings/onboarding and response windows retain the interaction they need for controls.
+- **Opacity:** the main toolbar, chat, and response windows support opacity from 10% to 100%. The opacity shortcuts change the value in 10-point steps. The app does not set these windows to fully transparent through this control.
+- **Visibility:** global shortcuts can hide/show the app windows or toggle the response window separately.
+
+### 6. Screen-sharing hide mode: implementation status
+
+The window manager contains an internal screen-sharing mode. When this mode is explicitly enabled by a caller, it hides the app's windows and moves them off-screen; when disabled, it can restore windows that were visible before the mode started.
+
+**Important implementation caveat:** the current application code does not show an automatic integration that detects another app (such as Zoom, Google Meet, Teams, or OBS) starting a screen share and invokes this mode. The existing screen-capture availability check only tests whether Electron can enumerate screen/window capture sources; the source comments explicitly state that this check cannot tell whether another app is actively sharing. There is also no user-facing shortcut listed for enabling this internal mode. Therefore, the README does not claim that OpenCluely automatically hides itself whenever screen sharing begins.
+
+### 7. Detectability and responsible use
+
+These features change window presentation and request capture exclusion; they do not make OpenCluely undetectable. The process, installed files, application behaviour, network activity, and system-level events may still be visible to operating-system tools, security products, or assessment/proctoring software. Screen-capture protection is not a substitute for permission to use the app. Use it only where AI assistance and these window behaviours are allowed, and follow the rules of interviews, assessments, workplaces, and platforms.
 
 ## Download
 
@@ -155,7 +211,7 @@ For Azure Speech, create a Speech resource in the [Azure Portal](https://portal.
 | Toggle AI response window | `Cmd/Ctrl + Shift + X` | Show or hide only the AI response window |
 | Toggle interaction | `Cmd/Ctrl + Shift + I` or `Alt + A` | Enable or disable click through (ghost mode) |
 | Increase opacity | `Alt + ]` or `Cmd/Ctrl + Shift + ]` | Increase toolbar brightness / opacity (+10%) |
-| Decrease opacity | `Alt + [` or `Cmd/Ctrl + Shift + [` | Dim toolbar opacity / near-invisibility (-10%) |
+| Decrease opacity | `Alt + [` or `Cmd/Ctrl + Shift + [` | Reduce app-window opacity by 10 points (minimum 10%) |
 | Cycle coding language | `Alt + L` or `Cmd/Ctrl + Shift + L` | Cycle language (C++, C, Python, Java, JS) |
 | Cycle interview skill | `Alt + K` or `Cmd/Ctrl + Shift + K` | Cycle skill (DSA, Aptitude, General) |
 | Cycle layout view | `Cmd/Ctrl + Shift + M` | Cycle response layout (Split, Code only, Text only) |
@@ -217,7 +273,7 @@ OpenCluely is under active development. The core is stable and improvements ship
 
 <summary> Limitations </summary>
 
-- **Capture protection is not supported on Linux.** The feature uses Electron's `setContentProtection`, which maps to native window-capture controls on macOS and Windows. Electron provides no equivalent on Linux (X11 or Wayland), so the overlay may appear in screen recordings or shared screens on that platform.
+- **Capture protection is not supported on Linux.** OpenCluely calls Electron's `setContentProtection(true)` for its windows, but the API does not provide equivalent protection on Linux/X11 or Linux/Wayland. The overlay may therefore appear in screen recordings, screenshots, or shared screens on Linux.
 
 </details>
 
