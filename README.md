@@ -187,10 +187,9 @@ OpenCluely is under active development. The core is stable and improvements ship
 
 ### Planned
 
-- Multiple model backends alongside Gemini (OpenAI, Anthropic, local)
-- Auto typing of code snippets into editors and IDEs
-- Export of conversation history to markdown or PDF
-- Additional model backends alongside Gemini (OpenAI, Anthropic, local)
+- Additional model backends alongside Gemini (OpenAI, Anthropic, and local models)
+- Auto-typing of code snippets into editors and IDEs
+- Export of conversation history to Markdown or PDF
 
 ## Troubleshooting
 
@@ -206,7 +205,7 @@ OpenCluely is under active development. The core is stable and improvements ship
 <details>
 <summary>App issues</summary>
 
-- **Overlay disappeared in a fullscreen assessment (Windows).** Press `Ctrl + Shift + F`, or click the OpenCluely icon in your system tray to instantly force the overlay back to the top without exiting fullscreen.
+- **Overlay disappeared behind a fullscreen app (Windows).** Press `Ctrl + Shift + F`, or click the OpenCluely icon in your system tray to instantly force the overlay back to the top without exiting fullscreen.
 - **Electron will not start or shows a blank window on Linux.** Try `npm run dev`, and make sure X11 or XWayland is available in headless setups.
 - **macOS screen capture does not work.** Grant Screen Recording permission under System Settings, Privacy and Security, then relaunch the app.
 - **Windows SmartScreen blocks the app.** Click More info, then Run anyway, or use `npm start` during development.
@@ -218,7 +217,7 @@ OpenCluely is under active development. The core is stable and improvements ship
 
 <summary> Limitations </summary>
 
-- **Screen-capture invisibility does not work on Linux.** The overlay stays hidden from screen shares and recordings only on **macOS** and **Windows**. This relies on Electron's `setContentProtection`, which maps to `NSWindowSharingNone` on macOS and `WDA_EXCLUDEFROMCAPTURE` on Windows. Electron provides **no equivalent on Linux** (neither X11 nor Wayland), so on Linux the call is a silent no-op and the overlay **will be visible** to anyone you screen-share with. This is a platform limitation, not a bug — there is no window flag on Linux that excludes a window from framebuffer capture. Capture protection is available only on macOS and Windows. On Linux, the overlay can remain visible in screen recordings or shared screens. This is an operating-system limitation.
+- **Capture protection is not supported on Linux.** The feature uses Electron's `setContentProtection`, which maps to native window-capture controls on macOS and Windows. Electron provides no equivalent on Linux (X11 or Wayland), so the overlay may appear in screen recordings or shared screens on that platform.
 
 </details>
 
