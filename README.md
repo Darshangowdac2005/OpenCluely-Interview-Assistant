@@ -81,7 +81,7 @@ If you would rather build from source, three steps are all it takes.
 
 3. Add your Gemini key.
 
-   On first launch the Settings window opens automatically. Get a free key from [Google AI Studio](https://aistudio.google.com/) and paste it in, or edit `.env` directly. Both work, and changes are picked up without a restart.
+   On first launch the Settings window opens automatically. Create an API key in [Google AI Studio](https://aistudio.google.com/app/apikey) and paste it in, or edit `.env` directly. Both work, and changes are picked up without a restart.
 
 ### Platform notes
 
